@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bambu Desk Widget</title>
+<style>
+  :root {
+    --bg: #111316; --panel: #191c20; --line: #262a30; --text: #e9ecef; --muted: #8b939c;
+    --green: #00ae42; --amber: #f2a93b; --red: #ef4f4f; --blue: #4ea1ff;
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { background: var(--bg); color: var(--text); font-size: 13px; overflow: hidden; user-select: none; }
+  body { border: 1px solid var(--line); }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  header { display: flex; align-items: center; gap: 8px; padding: 10px 10px 10px 14px; border-bottom: 1px solid var(--line); cursor: move; }
+  header .name { flex: 1; min-width: 0; }
+  header .name b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header .name small { color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .dot.ok { background: var(--green); } .dot.warn { background: var(--amber); } .dot.bad { background: var(--red); }
+  .iconbtn { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center; }
+  .iconbtn:hover { background: var(--line); color: var(--text); }
+  .iconbtn.on { color: var(--green); }
+  .iconbtn svg { width: 15px; height: 15px; }
+
+  main { padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+  section h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; }
+  section h2 span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+  /* progress */
+  .job { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; }
+  .ring { position: relative; width: 92px; height: 92px; }
+  .ring svg { transform: rotate(-90deg); }
+  .ring .val { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+  .ring .val b { font-size: 22px; font-weight: 600; line-height: 1; }
+  .ring .val small { display: block; color: var(--muted); font-size: 10px; margin-top: 3px; }
+  .state { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--line); }
+  .state.RUNNING { background: rgba(0,174,66,.15); color: var(--green); }
+  .state.PAUSE, .state.PREPARE { background: rgba(242,169,59,.15); color: var(--amber); }
+  .state.FAILED { background: rgba(239,79,79,.15); color: var(--red); }
+  .state.FINISH { background: rgba(78,161,255,.15); color: var(--blue); }
+  .jobhead { display: flex; gap: 8px; align-items: center; margin: 6px 0 8px; }
+  .thumb { flex: none; width: 52px; height: 52px; border-radius: 6px; background: var(--panel) center/cover no-repeat; border: 1px solid var(--line);
+    transition: transform .15s ease; transform-origin: top left; position: relative; z-index: 2; cursor: zoom-in; }
+  .thumb:hover { transform: scale(3); box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+  .jobhead .jobname { margin: 0; min-width: 0; }
+  .jobname { font-size: 14px; font-weight: 600; margin: 6px 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 12px; }
+  .facts dt { color: var(--muted); } .facts dd { text-align: right; }
+
+  /* temps */
+  .temps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .temp .use { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--green); margin-left: 5px; vertical-align: middle; }
+  .temp { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .temp.active { border-color: rgba(0,174,66,.6); }
+  .temp small { color: var(--muted); font-size: 11px; display: block; white-space: nowrap; }
+  .temp b { font-size: 17px; font-weight: 600; }
+  .temp .tgt { color: var(--muted); font-size: 11px; }
+  .temp.heating b { color: var(--amber); }
+
+  /* power */
+  .power { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .power .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .power b { font-size: 20px; font-weight: 600; }
+  .power .row small { color: var(--muted); font-size: 11px; }
+  .pbar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--line); margin: 8px 0 6px; }
+  .pbar i { display: block; height: 100%; }
+  .plegend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 10.5px; color: var(--muted); }
+  .plegend span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 4px; background: var(--c); }
+  .pjob { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; display: flex; justify-content: space-between; }
+  .pjob span:first-child { color: var(--muted); }
+
+  .ranges { display: inline-flex; gap: 2px; }
+  .ranges button { font: inherit; font-size: 10.5px; border: 0; border-radius: 4px; padding: 1px 6px; background: none; color: var(--muted); cursor: pointer; }
+  .ranges button.on { background: var(--line); color: var(--text); }
+  .chart { position: relative; margin-top: 10px; }
+  .chart svg { display: block; width: 100%; overflow: visible; }
+  .chart .axis { font-size: 9.5px; fill: var(--muted); }
+  .chart .tip { position: absolute; top: -6px; transform: translate(-50%, 0); background: #24282e; border: 1px solid var(--line);
+    border-radius: 5px; padding: 3px 7px; font-size: 11px; white-space: nowrap; pointer-events: none; display: none; }
+  .chart .tip small { color: var(--muted); }
+  .chart .empty { color: var(--muted); font-size: 11px; padding: 14px 0; text-align: center; }
+
+  /* ams */
+  .ams { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+  .ams + .ams { margin-top: 6px; }
+  .ams .top { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-bottom: 8px; }
+  .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .slot { text-align: center; font-size: 10.5px; color: var(--muted); min-width: 0; }
+  .spool { height: 34px; border-radius: 6px; border: 1px solid rgba(255,255,255,.12); position: relative; overflow: hidden; margin-bottom: 4px; }
+  .spool.empty { background: repeating-linear-gradient(45deg, transparent 0 5px, var(--line) 5px 7px); }
+  .spool .left { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0,0,0,.35); }
+  .spool .left i { display: block; height: 100%; background: rgba(255,255,255,.85); }
+  .slot.active .spool { outline: 2px solid var(--green); outline-offset: 2px; }
+  .slot .t { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+
+  /* alerts */
+  .alert { display: flex; gap: 8px; align-items: center; background: rgba(239,79,79,.1); border: 1px solid rgba(239,79,79,.35); color: #ffb3b3; border-radius: 8px; padding: 8px 10px; font-size: 12px; cursor: pointer; }
+  .alert + .alert { margin-top: 6px; }
+  .ok-note { color: var(--muted); font-size: 12px; }
+  .note { color: var(--muted); font-size: 11px; line-height: 1.45; }
+
+  /* forms */
+  form { display: flex; flex-direction: column; gap: 10px; }
+  label { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  input, select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; outline: none; user-select: text; }
+  input:focus, select:focus { border-color: var(--green); }
+  button.primary { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 9px; background: var(--green); color: #fff; cursor: pointer; }
+  button.primary:disabled { opacity: .6; cursor: default; }
+  button.link { font: inherit; border: 0; background: none; color: var(--muted); cursor: pointer; text-decoration: underline; padding: 0; }
+  .err { color: #ff9b9b; font-size: 12px; min-height: 0; }
+  .pick { display: flex; flex-direction: column; gap: 6px; }
+  .pick button { font: inherit; text-align: left; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+  .pick button:hover { border-color: var(--green); }
+  .center { padding: 40px 14px; text-align: center; color: var(--muted); }
+  .stale { color: var(--amber); }
+</style>
+</head>
+<body>
+<header class="pywebview-drag-region">
+  <div class="name pywebview-drag-region">
+    <b id="title" class="pywebview-drag-region">Bambu Desk Widget</b>
+    <small class="pywebview-drag-region"><span id="dot" class="dot"></span><span id="sub">Starting…</span></small>
+  </div>
+  <button class="iconbtn" id="pin" title="Always on top">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z"/></svg>
+  </button>
+  <button class="iconbtn" id="hide" title="Hide to tray (open again from the tray icon)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+  </button>
+</header>
+<main id="main"><div class="center">Loading…</div></main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = () => (window.pywebview && window.pywebview.api) || null;
+let last = null, formBusy = false, shownForm = "";
+
+function fmtMin(m) { const h = Math.floor(m / 60), mm = m % 60; return h ? `${h}h ${String(mm).padStart(2, "0")}m` : `${mm}m`; }
+function deg(v) { return v == null ? "–" : Math.round(v) + "°"; }
+
+window.render = function (d) {
+  last = d;
+  $("#pin").classList.toggle("on", !!d.onTop);
+  const dot = $("#dot"), sub = $("#sub");
+  if (d.printer) $("#title").textContent = d.printer.name;
+  else $("#title").textContent = "Bambu Desk Widget";
+
+  if (d.screen === "status") {
+    shownForm = "";
+    const stale = d.view && d.view.updated && (Date.now() / 1000 - d.view.updated > 600);
+    const map = { connected: ["ok", "Live via Bambu Cloud"], connecting: ["warn", "Connecting…"], disconnected: ["bad", "Reconnecting…"], auth_failed: ["bad", "Refreshing sign-in…"] };
+    const [cls, txt] = map[d.conn] || ["", d.conn];
+    dot.className = "dot " + cls;
+    sub.textContent = (d.demo ? "Demo data" : txt) + (stale ? " · no update in 10 min" : "");
+    renderStatus(d);
+  } else {
+    dot.className = "dot"; sub.textContent = d.screen === "loading" ? "Starting…" : "Not signed in";
+    const key = [d.screen, d.message, d.loginKind, (d.printers || []).map(p => p.serial + p.online).join()].join("|");
+    if (formBusy || key === shownForm) return;  // don't wipe a form the user is typing in
+    shownForm = key;
+    if (d.screen === "login") renderLogin(d);
+    else if (d.screen === "code") renderCode(d);
+    else if (d.screen === "pick") renderPick(d);
+    else $("#main").innerHTML = `<div class="center">Loading…</div>`;
+  }
+  fitWindow();
+};
+
+function renderStatus(d) {
+  const v = d.view;
+  if (!v || !v.updated) { $("#main").innerHTML = `<div class="center">Waiting for the printer to report…<br><br><span class="note">If this stays here, check that the printer is on and online in the Bambu Handy app.</span></div>`; return; }
+  const active = ["RUNNING", "PAUSE", "PREPARE"].includes(v.state);
+  const C = 2 * Math.PI * 40, off = C * (1 - v.percent / 100);
+  const ringColor = { PAUSE: "var(--amber)", FAILED: "var(--red)", FINISH: "var(--blue)" }[v.state] || "var(--green)";
+
+  const temps = v.temps.map(t => {
+    const heating = t.target && t.cur != null && t.target - t.cur > 3;
+    return `<div class="temp ${t.active ? "active" : ""} ${heating ? "heating" : ""}">
+      <small>${esc(t.label)}${t.active ? `<i class="use" title="In use"></i>` : ""}</small>
+      <b class="tnum">${deg(t.cur)}</b> <span class="tgt tnum">${t.target ? "/ " + deg(t.target) : ""}</span></div>`;
+  }).join("");
+
+  const P = v.power || { watts: 0, parts: {} };
+  const pc = { "Nozzles": "#f2a93b", "Bed": "#ef6f4f", "Chamber": "#c06cf0", "Motors & fans": "#4ea1ff" };
+  const ptotal = Object.values(P.parts).reduce((a, b) => a + b, 0) || 1;
+  const showJob = (active || v.state === "FINISH" || v.state === "FAILED") && P.jobKwh > 0;
+  const power = `<div class="power">
+      <div class="row"><span><b class="tnum">≈ ${P.watts} W</b></span>
+        <small>${P.heating ? "heating up" : ""}</small></div>
+      <div class="pbar">${Object.entries(P.parts).filter(([, w]) => w > 0).map(([k, w]) =>
+        `<i style="width:${(w / ptotal * 100).toFixed(1)}%;background:${pc[k]}" title="${esc(k)}: ${w} W"></i>`).join("")}</div>
+      <div class="plegend tnum">${Object.entries(P.parts).filter(([, w]) => w > 0).map(([k, w]) =>
+        `<span style="--c:${pc[k]}">${esc(k)} ${w} W</span>`).join("")}</div>
+      ${powerChart(d.history)}
+      ${showJob ? `<div class="pjob tnum"><span>${v.state === "FINISH" ? "Last print" : "This print"}${P.partial ? " (since widget opened)" : ""}</span>
+        <span>≈ ${P.jobKwh < 1 ? Math.round(P.jobKwh * 1000) + " Wh" : P.jobKwh.toFixed(2) + " kWh"}</span></div>` : ""}
+    </div>`;
+
+  const ams = v.ams.length ? v.ams.map(u => {
+    const hum = u.humidity == null ? "" : (u.humidityIsLevel ? `Humidity level ${Math.round(u.humidity)}/5` : `${Math.round(u.humidity)}% RH`);
+    const info = [hum, u.temp ? Math.round(u.temp) + "°C" : ""].filter(Boolean).join(" · ");
+    return `<div class="ams"><div class="top"><span>${esc(u.name)}</span><span class="tnum">${esc(info)}</span></div>
+      <div class="slots">${u.slots.map(s => `
+        <div class="slot ${s.active ? "active" : ""}" title="${esc(s.empty ? "Empty" : s.type + (s.remain >= 0 ? `, about ${s.remain}% left` : ""))}">
+          <div class="spool ${s.empty ? "empty" : ""}" style="${s.empty ? "" : `background:${esc(s.color || "#555")}`}">
+            ${!s.empty && s.remain >= 0 ? `<div class="left"><i style="width:${Math.max(0, Math.min(100, s.remain))}%"></i></div>` : ""}
+          </div>
+          <span class="t">${s.empty ? "Empty" : esc(s.type)}</span>${!s.empty && s.remain >= 0 ? `<span class="tnum">${s.remain}%</span>` : ""}
+        </div>`).join("")}</div></div>`;
+  }).join("") : `<div class="ok-note">No AMS reported.</div>`;
+
+  const alerts = v.errors.length
+    ? v.errors.map(e => `<div class="alert" data-url="${esc(e.url)}" title="Open in the Bambu wiki">⚠ <span>HMS ${esc(e.code)}</span></div>`).join("")
+    : `<div class="ok-note">No alerts.</div>`;
+
+  $("#main").innerHTML = `
+    <section class="job">
+      <div class="ring">
+        <svg width="92" height="92"><circle cx="46" cy="46" r="40" stroke="var(--line)" stroke-width="7" fill="none"/>
+          <circle cx="46" cy="46" r="40" stroke="${ringColor}" stroke-width="7" fill="none" stroke-linecap="round"
+            stroke-dasharray="${C}" stroke-dashoffset="${active || v.state === "FINISH" ? off : C}"/></svg>
+        <div class="val"><div><b class="tnum">${active || v.state === "FINISH" ? v.percent + "%" : "–"}</b>
+          <small>${active ? fmtMin(v.remainingMin) + " left" : ""}</small></div></div>
+      </div>
+      <div style="min-width:0">
+        <span class="state ${esc(v.state)}">${esc(v.stateLabel)}</span>
+        <div class="jobhead">
+          ${cover.src && cover.id === d.coverId && v.state !== "IDLE" ? `<div class="thumb" role="img" aria-label="Plate preview" style="background-image:url('${cover.src}')"></div>` : ""}
+          <div class="jobname" title="${esc(v.jobName)}">${esc(v.jobName || (active ? "Untitled print" : "No active print"))}</div>
+        </div>
+        <dl class="facts tnum">
+          ${active && v.finishAt ? `<dt>Done at</dt><dd>${esc(v.finishAt)}</dd>` : ""}
+          ${v.totalLayers ? `<dt>Layer</dt><dd>${v.layer} / ${v.totalLayers}</dd>` : ""}
+          ${active && v.speed ? `<dt>Speed</dt><dd>${esc(v.speed)}</dd>` : ""}
+        </dl>
+      </div>
+    </section>
+    <section><h2>Temperatures</h2><div class="temps">${temps}</div></section>
+    <section><h2><span style="text-transform:uppercase;letter-spacing:.06em;font-weight:600" title="The printer doesn't report power. This is estimated from heater temperatures and targets.">Power · estimate</span>
+      <span class="ranges">${["30m", "2h", "8h"].map(r => `<button data-r="${r}" class="${d.range === r ? "on" : ""}">${r}</button>`).join("")}</span></h2>${power}</section>
+    <section><h2>Filament</h2>${ams}</section>
+    <section><h2>Alerts</h2>${alerts}</section>
+    <section><p class="note">Camera isn't available: Bambu doesn't allow live video for third-party apps over the cloud. Use Bambu Handy or Bambu Studio to watch.</p></section>
+    ${d.printers && d.printers.length > 1 ? `<button class="link" id="switch" style="align-self:flex-start;font-size:11px">Switch printer</button>` : ""}`;
+
+  document.querySelectorAll(".ranges button").forEach(b => b.onclick = () => api() && api().set_range(b.dataset.r));
+  wireChart(d.history);
+  document.querySelectorAll(".alert").forEach(el => el.onclick = () => api() && api().open_url(el.dataset.url));
+  const sw = $("#switch"); if (sw) sw.onclick = () => api() && api().change_printer();
+}
+
+// ---------- power graph ----------
+let chartMouse = null;
+const cover = { id: "", src: "" };
+window.setCover = (id, src) => { cover.id = id; cover.src = src; if (last) window.render(Object.assign({}, last, { coverId: id })); };
+const CH = { w: 290, h: 74, padL: 30, padB: 14 };
+function clock(t) { return new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+function niceMax(v) { const steps = [100, 200, 300, 500, 750, 1000, 1250]; return steps.find(s => s >= v * 1.1) || Math.ceil(v / 250) * 250; }
+
+function powerChart(h) {
+  if (!h || h.points.length < 2) return `<div class="chart"><div class="empty">The graph fills in as the widget runs (one point every 15 s).</div></div>`;
+  const { w, h: H, padL, padB } = CH, plotW = w - padL, plotH = H - padB;
+  const max = niceMax(Math.max(...h.points.map(p => p[1]), 50));
+  const x = t => padL + (t - h.start) / (h.end - h.start) * plotW;
+  const y = v => plotH - v / max * plotH;
+  // split into runs where the widget wasn't running, so gaps show as gaps
+  const runs = []; let run = [];
+  h.points.forEach((p, i) => { if (i && p[0] - h.points[i - 1][0] > h.gap) { runs.push(run); run = []; } run.push(p); });
+  runs.push(run);
+  const line = runs.filter(r => r.length).map(r => "M" + r.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("L")).join("");
+  const area = runs.filter(r => r.length > 1).map(r => `M${x(r[0][0]).toFixed(1)},${plotH}` + r.map(p => `L${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("") + `L${x(r[r.length - 1][0]).toFixed(1)},${plotH}Z`).join("");
+  const peak = h.points.reduce((a, p) => p[1] > a[1] ? p : a);
+  return `<div class="chart" id="chart" role="img" aria-label="Estimated power over time, peak ${peak[1]} watts">
+    <svg viewBox="0 0 ${w} ${H}" height="${H}">
+      <defs><linearGradient id="pfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#00ae42" stop-opacity=".28"/><stop offset="1" stop-color="#00ae42" stop-opacity="0"/></linearGradient></defs>
+      <line x1="${padL}" x2="${w}" y1="${y(max).toFixed(1)}" y2="${y(max).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 3"/>
+      <line x1="${padL}" x2="${w}" y1="${y(max / 2).toFixed(1)}" y2="${y(max / 2).toFixed(1)}" stroke="var(--line)" stroke-dasharray="2 3"/>
+      <line x1="${padL}" x2="${w}" y1="${plotH}" y2="${plotH}" stroke="var(--line)"/>
+      <text class="axis tnum" x="${padL - 5}" y="${y(max) + 3}" text-anchor="end">${max}W</text>
+      <text class="axis tnum" x="${padL - 5}" y="${y(max / 2) + 3}" text-anchor="end">${max / 2}</text>
+      <text class="axis tnum" x="${padL - 5}" y="${plotH + 3}" text-anchor="end">0</text>
+      <text class="axis tnum" x="${padL}" y="${H}" text-anchor="start">${clock(h.start)}</text>
+      <text class="axis" x="${w}" y="${H}" text-anchor="end">now</text>
+      <path d="${area}" fill="url(#pfill)"/>
+      <path d="${line}" fill="none" stroke="#00ae42" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <line id="cross" y1="0" y2="${plotH}" stroke="var(--muted)" stroke-width="1" style="display:none"/>
+      <circle id="cdot" r="4" fill="#00ae42" stroke="var(--panel)" stroke-width="2" style="display:none"/>
+      <rect id="hit" x="${padL}" y="0" width="${plotW}" height="${plotH}" fill="transparent"/>
+    </svg><div class="tip tnum" id="ctip"></div></div>`;
+}
+
+function wireChart(h) {
+  const hit = document.getElementById("hit");
+  if (!hit || !h) return;
+  const svg = hit.ownerSVGElement, cross = document.getElementById("cross"), dot = document.getElementById("cdot"), tip = document.getElementById("ctip");
+  const { w, h: H, padL, padB } = CH, plotW = w - padL, plotH = H - padB;
+  const max = niceMax(Math.max(...h.points.map(p => p[1]), 50));
+  const hide = () => { cross.style.display = dot.style.display = tip.style.display = "none"; };
+  hit.onmousemove = (e) => {
+    chartMouse = { clientX: e.clientX, clientY: e.clientY };
+    const r = svg.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * w;
+    const t = h.start + (sx - padL) / plotW * (h.end - h.start);
+    const p = h.points.reduce((a, q) => Math.abs(q[0] - t) < Math.abs(a[0] - t) ? q : a);
+    if (Math.abs(p[0] - t) > h.gap) return hide();  // nothing recorded here
+    const px = padL + (p[0] - h.start) / (h.end - h.start) * plotW, py = plotH - p[1] / max * plotH;
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); dot.setAttribute("cx", px); dot.setAttribute("cy", py);
+    cross.style.display = dot.style.display = "";
+    tip.innerHTML = `<b>${p[1]} W</b> <small>${clock(p[0])}</small>`;
+    tip.style.left = Math.min(Math.max(px / w * r.width, 40), r.width - 40) + "px";
+    tip.style.display = "block";
+  };
+  hit.onmouseleave = () => { chartMouse = null; hide(); };
+  if (chartMouse) hit.onmousemove(chartMouse);  // keep the readout through redraws
+}
+
+function renderLogin(d) {
+  $("#main").innerHTML = `
+    <form id="f">
+      <p class="note">Sign in with your Bambu Lab account. Your password is sent only to Bambu and is never saved; the widget keeps an encrypted sign-in token instead.</p>
+      <label>Email<input id="email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="pw" type="password" autocomplete="current-password" required></label>
+      <label>Region<select id="region"><option value="global">Global (bambulab.com)</option><option value="china">China (bambulab.cn)</option></select></label>
+      <div class="err" id="err">${esc(d.message)}</div>
+      <button class="primary" id="go">Sign in</button>
+      <p class="note">Signed up with Google or Apple? Set a password first in Bambu Handy: Account Security › Change Password.</p>
+    </form>`;
+  $("#region").value = d.region || "global";
+  $("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!api()) return;
+    formBusy = true; $("#go").disabled = true; $("#go").textContent = "Signing in…"; $("#err").textContent = "";
+    const r = await api().login($("#email").value, $("#pw").value, $("#region").value);
+    formBusy = false;
+    if (!r.ok) { $("#err").textContent = r.error; $("#go").disabled = false; $("#go").textContent = "Sign in"; fitWindow(); }
+    else if (last) window.render(last);
+  };
+}
+
+function renderCode(d) {
+  const tfa = d.loginKind === "tfa";
+  $("#main").innerHTML = `
+    <form id="f">
+      <p class="note">${tfa ? "Enter the 6-digit code from your authenticator app." : "Bambu Lab sent a verification code to your email. Enter it here."}</p>
+      <label>Code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></label>
+      <div class="err" id="err"></div>
+      <button class="primary" id="go">Verify</button>
+      <button class="link" type="button" id="back">Back</button>
+    </form>`;
+  $("#code").focus();
+  $("#back").onclick = () => api() && api().cancel_code();
+  $("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    formBusy = true; $("#go").disabled = true; $("#err").textContent = "";
+    const r = await api().submit_code($("#code").value);
+    formBusy = false;
+    if (!r.ok) { $("#err").textContent = r.error; $("#go").disabled = false; fitWindow(); }
+    else if (last) window.render(last);
+  };
+}
+
+function renderPick(d) {
+  $("#main").innerHTML = `<section><h2>Choose a printer</h2><div class="pick">${d.printers.map(p =>
+    `<button data-s="${esc(p.serial)}"><span><b>${esc(p.name)}</b><br><small class="note">${esc(p.model)}</small></span>
+     <span class="dot ${p.online ? "ok" : ""}" title="${p.online ? "Online" : "Offline"}"></span></button>`).join("")}</div></section>`;
+  document.querySelectorAll(".pick button").forEach(b => b.onclick = () => api().select_printer(b.dataset.s));
+}
+
+let lastH = 0;
+function fitWindow() {
+  requestAnimationFrame(() => {
+    const h = Math.ceil(document.body.scrollHeight) + 2;
+    if (api() && Math.abs(h - lastH) > 4) { lastH = h; api().save_size(h); }
+  });
+}
+
+$("#pin").onclick = () => api() && last && api().set_on_top(!last.onTop);
+$("#hide").onclick = () => api() && api().hide();
+
+window.addEventListener("pywebviewready", () => api().ready());
+
+// Opened in a normal browser (for design checks): show sample data.
+setTimeout(() => {
+  if (api()) return;
+  const now = Date.now() / 1000, pts = [];
+  for (let t = now - 7200; t <= now; t += 60) { const age = t - (now - 5400); pts.push([t, age < 0 ? 14 : age < 300 ? 860 : Math.round(200 + 15 * Math.sin(t / 300))]); }
+  window.render({ screen: "status", demo: true, range: "2h", history: { start: now - 7200, end: now, gap: 150, points: pts }, conn: "connected", onTop: true, printers: [], printer: { name: "X2D (preview)" },
+    view: { state: "RUNNING", stateLabel: "Printing", percent: 62, remainingMin: 87, finishAt: "4:35 PM", layer: 186, totalLayers: 300,
+      jobName: "Articulated Dragon", speed: "Standard", updated: Date.now() / 1000,
+      power: { watts: 205, heating: false, jobKwh: 0.412, partial: false, parts: { "Nozzles": 21, "Bed": 52, "Chamber": 84, "Motors & fans": 48 } },
+      temps: [{ label: "Right nozzle", cur: 219, target: 220, active: true }, { label: "Left nozzle", cur: 152, target: 0 },
+              { label: "Bed", cur: 64.8, target: 65 }, { label: "Chamber", cur: 41, target: 45 }],
+      ams: [{ name: "AMS A", humidity: 18, temp: 26.4, slots: [
+        { slot: 1, type: "PLA Basic", color: "#F2F2F2", remain: 82 }, { slot: 2, type: "PLA Matte", color: "#C8102E", remain: 46, active: true },
+        { slot: 3, type: "PETG HF", color: "#1F4E9C", remain: 15 }, { slot: 4, empty: true, remain: -1 }] },
+        { name: "External", slots: [{ slot: 1, type: "TPU", color: "#222222", remain: -1 }] }],
+      errors: [{ code: "0300_0100_0001_0007", url: "#" }] } });
+}, 800);
+</script>
+</body>
+</html>
